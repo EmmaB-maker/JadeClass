@@ -29,54 +29,42 @@
 
         <div class="submission-portal">
             <h3>Submit an Assignment</h3>
-            <p>Fill out the form below and attach your files. Your submission will open in your email client addressed to Jade.</p>
+            <p>Fill out the form below. Your submission goes straight to Jade — no email app needed.</p>
 
-            <form id="submissionForm" novalidate>
+            <!-- FormSubmit endpoint. Replace the email below if Jade's address changes. -->
+            <form id="submissionForm" action="https://formsubmit.co/jadebutner@gmail.com" method="POST">
+                <!-- FormSubmit control fields -->
+                <input type="hidden" name="_subject" value="New Submission — Jade's Class">
+                <input type="hidden" name="_captcha" value="false">
+                <input type="hidden" name="_template" value="table">
+                <input type="text" name="_honey" style="display:none">
+
                 <div class="form-group">
                     <label for="studentName">Your Name</label>
-                    <input type="text" id="studentName" name="studentName" placeholder="First and last name" required>
+                    <input type="text" id="studentName" name="Student Name" placeholder="First and last name" required>
                 </div>
 
                 <div class="form-group">
                     <label for="studentEmail">Your Email</label>
-                    <input type="email" id="studentEmail" name="studentEmail" placeholder="you@example.com" required>
+                    <input type="email" id="studentEmail" name="Student Email" placeholder="you@example.com" required>
                 </div>
 
                 <div class="form-group">
                     <label for="assignmentSelect">Assignment</label>
-                    <select id="assignmentSelect" name="assignmentSelect" required>
+                    <select id="assignmentSelect" name="Assignment" required>
                         <option value="" disabled selected>Choose an assignment…</option>
-                        <option value="intro">Introduce Yourself</option>
-                        <option value="reading1">Reading Response: Story Structure</option>
-                        <option value="shots">Shot Breakdown</option>
-                        <option value="treatment">Short Film Treatment</option>
-                        <option value="scouting">Location Scouting Report</option>
-                        <option value="roughcut">Rough Cut Screening</option>
+                        <option value="Introduce Yourself">Introduce Yourself</option>
+                        <option value="Reading Response: Story Structure">Reading Response: Story Structure</option>
+                        <option value="Shot Breakdown">Shot Breakdown</option>
+                        <option value="Short Film Treatment">Short Film Treatment</option>
+                        <option value="Location Scouting Report">Location Scouting Report</option>
+                        <option value="Rough Cut Screening">Rough Cut Screening</option>
                     </select>
                 </div>
 
                 <div class="form-group">
                     <label for="submissionNotes">Notes (optional)</label>
-                    <textarea id="submissionNotes" name="submissionNotes" placeholder="Anything Jade should know about your submission…"></textarea>
-                </div>
-
-                <div class="form-group">
-                    <label>Attachments</label>
-                    <div class="file-drop" id="fileDrop">
-                        <input type="file" id="fileInput" multiple>
-                        <div class="file-drop-text">
-                            <strong>Click to upload</strong> or drag and drop<br>
-                            PDF, DOCX, MP4, MOV, JPG, PNG, etc.
-                        </div>
-                    </div>
-                    <ul class="file-list" id="fileList"></ul>
-                </div>
-
-                <div class="form-group">
-                    <label class="form-check">
-                        <input type="checkbox" id="sendToSelf">
-                        Also send a copy to myself
-                    </label>
+                    <textarea id="submissionNotes" name="Notes" placeholder="Anything Jade should know about your submission…"></textarea>
                 </div>
 
                 <button type="submit" class="btn-primary">Send Submission</button>
@@ -87,130 +75,85 @@
     </main>
 
     <script>
-        const JADE_EMAIL = "jadebutner@gmail.com";
         const STORAGE_KEY = "jade_class_submissions";
 
-        const fileInput = document.getElementById("fileInput");
-        const fileDrop = document.getElementById("fileDrop");
-        const fileList = document.getElementById("fileList");
         const form = document.getElementById("submissionForm");
         const statusEl = document.getElementById("formStatus");
-
-        let attachedFiles = [];
-
-        function renderFileList() {
-            fileList.innerHTML = attachedFiles.map((file, i) =>
-                `<li>
-                    <span>${file.name} (${(file.size / 1024).toFixed(1)} KB)</span>
-                    <button type="button" class="file-remove" data-index="${i}" aria-label="Remove file">×</button>
-                </li>`
-            ).join("");
-
-            fileList.querySelectorAll(".file-remove").forEach(btn => {
-                btn.addEventListener("click", () => {
-                    attachedFiles.splice(Number(btn.dataset.index), 1);
-                    renderFileList();
-                });
-            });
-        }
-
-        function addFiles(fileListObj) {
-            Array.from(fileListObj).forEach(f => {
-                if (!attachedFiles.some(existing => existing.name === f.name && existing.size === f.size)) {
-                    attachedFiles.push(f);
-                }
-            });
-            renderFileList();
-        }
-
-        fileInput.addEventListener("change", () => {
-            addFiles(fileInput.files);
-            fileInput.value = "";
-        });
-
-        ["dragenter", "dragover"].forEach(evt => {
-            fileDrop.addEventListener(evt, e => {
-                e.preventDefault();
-                fileDrop.classList.add("is-dragover");
-            });
-        });
-
-        ["dragleave", "drop"].forEach(evt => {
-            fileDrop.addEventListener(evt, e => {
-                e.preventDefault();
-                fileDrop.classList.remove("is-dragover");
-            });
-        });
-
-        fileDrop.addEventListener("drop", e => {
-            if (e.dataTransfer && e.dataTransfer.files.length) {
-                addFiles(e.dataTransfer.files);
-            }
-        });
 
         function showStatus(message, type) {
             statusEl.textContent = message;
             statusEl.className = "form-status is-visible " + (type === "error" ? "is-error" : "is-success");
         }
 
-        function buildMailto(recipients, subject, bodyLines) {
-            const body = encodeURIComponent(bodyLines.join("\n"));
-            return `mailto:${recipients}?subject=${encodeURIComponent(subject)}&body=${body}`;
-        }
-
-        form.addEventListener("submit", e => {
+        /* Intercept the submit so we can:
+           1. Mark the assignment as submitted in localStorage
+           2. POST via fetch to FormSubmit's AJAX endpoint
+           3. Show an inline success/error message instead of navigating away */
+        form.addEventListener("submit", async (e) => {
             e.preventDefault();
 
             const name = document.getElementById("studentName").value.trim();
             const email = document.getElementById("studentEmail").value.trim();
-            const assignmentId = document.getElementById("assignmentSelect").value;
-            const assignmentTitle = document.getElementById("assignmentSelect").selectedOptions[0].textContent;
+            const assignmentTitle = document.getElementById("assignmentSelect").value;
             const notes = document.getElementById("submissionNotes").value.trim();
-            const sendToSelf = document.getElementById("sendToSelf").checked;
 
-            if (!name || !email || !assignmentId) {
+            if (!name || !email || !assignmentTitle) {
                 showStatus("Please fill in your name, email, and choose an assignment.", "error");
                 return;
             }
 
-            const subject = `Submission: ${assignmentTitle} — ${name}`;
-            const bodyLines = [
-                `Student: ${name}`,
-                `Email: ${email}`,
-                `Assignment: ${assignmentTitle}`,
-                "",
-                "Notes:",
-                notes || "(none)",
-                ""
-            ];
-
-            if (attachedFiles.length > 0) {
-                bodyLines.push("Attached files (please attach these manually to the email):");
-                attachedFiles.forEach(f => bodyLines.push(`  • ${f.name}`));
-            }
-
-            /* Recipients: Jade + (optionally) the student */
-            const recipients = sendToSelf
-                ? `${JADE_EMAIL},${email}`
-                : JADE_EMAIL;
-
-            const mailtoLink = buildMailto(recipients, subject, bodyLines);
-
-            /* Mark this assignment as submitted for the Assignments tab */
+            /* Mark submitted locally so the Assignments/Readings pages update */
             try {
                 const submitted = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
-                submitted[assignmentId] = { submittedAt: new Date().toISOString(), name, email };
+                /* Find the assignment id by matching title against ASSIGNMENTS if loaded,
+                   otherwise fall back to the title itself as the key. */
+                let assignmentId = assignmentTitle;
+                if (typeof ASSIGNMENTS !== "undefined") {
+                    const match = ASSIGNMENTS.find(a => a.title === assignmentTitle);
+                    if (match) assignmentId = match.id;
+                }
+                submitted[assignmentId] = {
+                    submittedAt: new Date().toISOString(),
+                    name,
+                    email
+                };
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(submitted));
-            } catch (err) { /* localStorage may be unavailable; ignore */ }
+            } catch (err) { /* localStorage unavailable; ignore */ }
 
-            window.location.href = mailtoLink;
+            /* POST to FormSubmit's AJAX endpoint */
+            const payload = {
+                "Student Name": name,
+                "Student Email": email,
+                "Assignment": assignmentTitle,
+                "Notes": notes || "(none)",
+                "_subject": `Submission: ${assignmentTitle} — ${name}`,
+                "_replyto": email,
+                "_template": "table"
+            };
 
-            showStatus(
-                sendToSelf
-                    ? "Your email client should open addressed to Jade and yourself. Please attach the listed files before sending."
-                    : "Your email client should open addressed to Jade. Please attach the listed files before sending.",
-                "success"
-            );
+            try {
+                const response = await fetch("https://formsubmit.co/ajax/jadebutner@gmail.com", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Accept": "application/json"
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    showStatus("Submission sent to Jade!", "success");
+                    form.reset();
+                } else {
+                    showStatus("Something went wrong sending your submission. Please try again.", "error");
+                    console.error("FormSubmit error:", data);
+                }
+            } catch (err) {
+                showStatus("Network error — could not reach the submission service. Please try again.", "error");
+                console.error(err);
+            }
         });
     </script>
 </body>
