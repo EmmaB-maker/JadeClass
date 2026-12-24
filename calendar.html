@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calendar | Jade's Class</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <div class="header-left">
+            <a href="index.html" class="logo-link">
+                <h1>JADE'S <span>CLASS</span></h1>
+            </a>
+        </div>
+        <nav>
+            <a href="index.html">Assignments</a>
+            <a href="readings.html">Readings</a>
+            <a href="calendar.html" class="active">Calendar</a>
+            <a href="submissions.html">Submissions</a>
+        </nav>
+    </header>
+
+    <main class="main-content">
+        <div class="page-header">
+            <h2>Calendar</h2>
+            <p>Class schedule, deadlines, and events.</p>
+        </div>
+
+        <div class="calendar-container">
+            <div class="calendar-header">
+                <h3 id="calendarMonthLabel">—</h3>
+                <div class="calendar-nav">
+                    <button type="button" id="prevMonth" aria-label="Previous month">‹</button>
+                    <button type="button" id="nextMonth" aria-label="Next month">›</button>
+                    <button type="button" id="todayBtn" aria-label="Go to today" title="Today">●</button>
+                </div>
+            </div>
+
+            <div class="calendar-grid" id="calendarGrid"></div>
+
+            <div class="calendar-event-panel" id="eventPanel">
+                <h4 id="eventPanelTitle">Select a day</h4>
+                <p class="event-empty">Click a date to see what's happening.</p>
+            </div>
+        </div>
+    </main>
+
+    <script src="assignments.js"></script>
+
+    <script>
+        const EXTRA_EVENTS = {
+            "2026-03-05": [{ time: "2:00 PM", title: "Guest Lecture: Documentary Editing" }],
+            "2026-03-12": [{ time: "10:00 AM", title: "Midterm Critique" }]
+        };
+
+        /* Build events map from shared ASSIGNMENTS + READINGS + extra events */
+        const events = {};
+
+        ASSIGNMENTS.forEach(a => {
+            if (!events[a.due]) events[a.due] = [];
+            events[a.due].push({
+                time: "11:59 PM",
+                title: `Due: ${a.title}`,
+                shortTitle: a.title,
+                source: "assignment",
+                href: "index.html"
+            });
+
+            (a.readings || []).forEach(r => {
+                if (!events[r.due]) events[r.due] = [];
+                events[r.due].push({
+                    time: "11:59 PM",
+                    title: `Reading: ${r.title}`,
+                    shortTitle: r.title,
+                    source: "reading",
+                    href: "readings.html"
+                });
+            });
+        });
+
+        Object.keys(EXTRA_EVENTS).forEach(k => {
+            if (!events[k]) events[k] = [];
+            EXTRA_EVENTS[k].forEach(ev => events[k].push({ ...ev, source: "event" }));
+        });
+
+        const monthNames = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+        const weekdayNames = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+
+        let viewYear, viewMonth;
+
+        function pad(n) { return String(n).padStart(2, "0"); }
+        function dateKey(y, m, d) { return `${y}-${pad(m + 1)}-${pad(d)}`; }
+        function isSameDay(a, b) {
+            return a.getFullYear() === b.getFullYear() &&
+                   a.getMonth() === b.getMonth() &&
+                   a.getDate() === b.getDate();
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+
+        function renderCalendar() {
+            const grid = document.getElementById("calendarGrid");
+            const label = document.getElementById("calendarMonthLabel");
+            const today = new Date();
+
+            label.textContent = `${monthNames[viewMonth]} ${viewYear}`;
+
+            const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+            const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+            let html = "";
+            weekdayNames.forEach(name => {
+                html += `<div class="calendar-weekday">${name}</div>`;
+            });
+
+            for (let i = 0; i < firstDay; i++) {
+                html += `<div class="calendar-day is-empty"></div>`;
+            }
+
+            for (let d = 1; d <= daysInMonth; d++) {
+                const key = dateKey(viewYear, viewMonth, d);
+                const classes = ["calendar-day"];
+                const cellDate = new Date(viewYear, viewMonth, d);
+
+                if (isSameDay(cellDate, today)) classes.push("is-today");
+
+                const dayEvents = events[key] || [];
+
+                const bubblesHtml = dayEvents.map(ev => {
+                    if (ev.source === "assignment") {
+                        return `<a class="calendar-bubble" href="${ev.href}" title="Go to Assignments">${escapeHtml(ev.shortTitle)}</a>`;
+                    }
+                    if (ev.source === "reading") {
+                        return `<a class="calendar-bubble is-reading" href="${ev.href}" title="Go to Readings">${escapeHtml(ev.shortTitle)}</a>`;
+                    }
+                    return `<span class="calendar-bubble is-event">${escapeHtml(ev.title)}</span>`;
+                }).join("");
+
+                html += `
+                    <button type="button" class="${classes.join(" ")}" data-date="${key}">
+                        <span class="calendar-day-number">${d}</span>
+                        <span class="calendar-day-bubbles">${bubblesHtml}</span>
+                    </button>
+                `;
+            }
+
+            grid.innerHTML = html;
+
+            grid.querySelectorAll(".calendar-day[data-date]").forEach(btn => {
+                btn.addEventListener("click", e => {
+                    if (e.target.closest(".calendar-bubble")) return;
+                    grid.querySelectorAll(".calendar-day").forEach(c => c.classList.remove("is-selected"));
+                    btn.classList.add("is-selected");
+                    showEvents(btn.dataset.date);
+                });
+            });
+        }
+
+        function showEvents(key) {
+            const panel = document.getElementById("eventPanel");
+            const [y, m, d] = key.split("-").map(Number);
+            const dateObj = new Date(y, m - 1, d);
+
+            const titleText = dateObj.toLocaleDateString("en-US", {
+                weekday: "long", month: "long", day: "numeric", year: "numeric"
+            });
+
+            const dayEvents = events[key];
+            if (!dayEvents || dayEvents.length === 0) {
+                panel.innerHTML = `<h4>${titleText}</h4><p class="event-empty">No events scheduled.</p>`;
+                return;
+            }
+
+            const eventsHtml = dayEvents.map(ev => {
+                const title = ev.href
+                    ? `<a href="${ev.href}">${escapeHtml(ev.title)}</a>`
+                    : escapeHtml(ev.title);
+                const sourceLabel = ev.source === "assignment" ? "Assignment"
+                                  : ev.source === "reading" ? "Reading"
+                                  : "";
+                return `
+                    <div class="calendar-event">
+                        <span class="event-time">${escapeHtml(ev.time)}</span>
+                        <span class="event-title">${title}</span>
+                        ${sourceLabel ? `<span class="event-source">${sourceLabel}</span>` : ""}
+                    </div>`;
+            }).join("");
+
+            panel.innerHTML = `<h4>${titleText}</h4>${eventsHtml}`;
+        }
+
+        function goToToday() {
+            const today = new Date();
+            viewYear = today.getFullYear();
+            viewMonth = today.getMonth();
+            renderCalendar();
+            showEvents(dateKey(viewYear, viewMonth, today.getDate()));
+        }
+
+        document.getElementById("prevMonth").addEventListener("click", () => {
+            viewMonth--;
+            if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+            renderCalendar();
+        });
+
+        document.getElementById("nextMonth").addEventListener("click", () => {
+            viewMonth++;
+            if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+            renderCalendar();
+        });
+
+        document.getElementById("todayBtn").addEventListener("click", goToToday);
+
+        (function init() {
+            const today = new Date();
+            viewYear = today.getFullYear();
+            viewMonth = today.getMonth();
+            renderCalendar();
+            showEvents(dateKey(viewYear, viewMonth, today.getDate()));
+        })();
+    </script>
+</body>
+</html>

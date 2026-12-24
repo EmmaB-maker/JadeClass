@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Readings | Jade's Class</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <div class="header-left">
+            <a href="index.html" class="logo-link">
+                <h1>JADE'S <span>CLASS</span></h1>
+            </a>
+        </div>
+        <nav>
+            <a href="index.html">Assignments</a>
+            <a href="readings.html" class="active">Readings</a>
+            <a href="calendar.html">Calendar</a>
+            <a href="submissions.html">Submissions</a>
+        </nav>
+    </header>
+
+    <main class="main-content">
+        <div class="page-header">
+            <h2>Readings</h2>
+            <p>Assigned texts and resources for the course.</p>
+        </div>
+
+        <div class="readings-list" id="activeReadings"></div>
+
+        <div class="assignment-divider" id="readingsDivider">
+            <span>Overdue / Completed</span>
+        </div>
+
+        <div class="readings-list" id="pastReadings"></div>
+    </main>
+
+    <script src="assignments.js"></script>
+
+    <script>
+        const SUBMISSIONS_KEY = "jade_class_submissions";
+
+        function loadSubmissions() {
+            try {
+                return JSON.parse(localStorage.getItem(SUBMISSIONS_KEY)) || {};
+            } catch (e) {
+                return {};
+            }
+        }
+
+        function isReadingDone(r, submissions) {
+            return !!(r.assignmentId && submissions[r.assignmentId]);
+        }
+
+        function formatDate(iso) {
+            const [y, m, d] = iso.split("-").map(Number);
+            const date = new Date(y, m - 1, d);
+            return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+        }
+
+        function dueClass(iso) {
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const [y, m, d] = iso.split("-").map(Number);
+            const due = new Date(y, m - 1, d);
+            due.setHours(0, 0, 0, 0);
+
+            const diffDays = Math.round((due - today) / 86400000);
+
+            if (diffDays < 0) return "due-red";
+            if (diffDays <= 3) return "due-yellow";
+            return "due-green";
+        }
+
+        function isPastOrDone(r, submissions) {
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const [y, m, d] = r.due.split("-").map(Number);
+            const due = new Date(y, m - 1, d);
+            due.setHours(0, 0, 0, 0);
+
+            const overdue = due < today;
+            const finished = isReadingDone(r, submissions);
+            return overdue || finished;
+        }
+
+        function assignmentForReading(r) {
+            if (!r.assignmentId) return null;
+            return ASSIGNMENTS.find(a => a.id === r.assignmentId) || null;
+        }
+
+        function assignmentChipHtml(r) {
+            if (!r.assignmentId) return "";
+            return `<a class="reading-assignment-link" href="index.html#${r.assignmentId}">For: ${r.assignmentTitle}</a>`;
+        }
+
+        /* Flatten assignments' readings into one list, tagging each with its parent */
+        function getAllReadings() {
+            const out = [];
+            ASSIGNMENTS.forEach(a => {
+                (a.readings || []).forEach(r => {
+                    out.push({ ...r, assignmentId: a.id, assignmentTitle: a.title });
+                });
+            });
+            return out;
+        }
+
+        function readingHtml(r, submissions) {
+            const isDone = isReadingDone(r, submissions);
+            return `
+                <div class="reading-item ${isDone ? "is-done" : ""}">
+                    <div class="reading-info">
+                        <h3>${r.title}</h3>
+                        <p>${r.desc}</p>
+                        ${assignmentChipHtml(r)}
+                    </div>
+                    <span class="reading-due ${dueClass(r.due)}">${formatDate(r.due)}</span>
+                    <button type="button" class="reading-download" data-id="${r.id}">⬇ Download</button>
+                    ${isDone ? `<span class="reading-tag done">Done</span>` : ""}
+                </div>
+            `;
+        }
+
+        function renderReadings() {
+            const activeList = document.getElementById("activeReadings");
+            const pastList = document.getElementById("pastReadings");
+            const divider = document.getElementById("readingsDivider");
+            const submissions = loadSubmissions();
+
+            const sorted = getAllReadings().sort((a, b) => a.due.localeCompare(b.due));
+
+            const active = [];
+            const past = [];
+
+            sorted.forEach(r => {
+                if (isPastOrDone(r, submissions)) {
+                    past.push(r);
+                } else {
+                    active.push(r);
+                }
+            });
+
+            activeList.innerHTML = active.length
+                ? active.map(r => readingHtml(r, submissions)).join("")
+                : `<div class="assignment-empty">No upcoming readings.</div>`;
+
+            pastList.innerHTML = past.length
+                ? past.map(r => readingHtml(r, submissions)).join("")
+                : `<div class="assignment-empty">Nothing overdue or completed yet.</div>`;
+
+            divider.style.display = (active.length || past.length) ? "flex" : "none";
+
+            document.querySelectorAll(".reading-download").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    const all = getAllReadings();
+                    const match = all.find(x => x.title === btn.dataset.title);
+                    if (match && match.file) {
+                        window.open(match.file, "_blank");
+                    } else {
+                        alert("Download coming soon!");
+                    }
+                });
+            });
+        }
+
+        renderReadings();
+        window.addEventListener("focus", renderReadings);
+    </script>
+</body>
+</html>

@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Submissions | Jade's Class</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <div class="header-left">
+            <a href="index.html" class="logo-link">
+                <h1>JADE'S <span>CLASS</span></h1>
+            </a>
+        </div>
+        <nav>
+            <a href="index.html">Assignments</a>
+            <a href="readings.html">Readings</a>
+            <a href="calendar.html">Calendar</a>
+            <a href="submissions.html" class="active">Submissions</a>
+        </nav>
+    </header>
+
+    <main class="main-content">
+        <div class="page-header">
+            <h2>Submissions</h2>
+            <p>Send your work directly to Jade.</p>
+        </div>
+
+        <div class="submission-portal">
+            <h3>Submit an Assignment</h3>
+            <p>Fill out the form below and attach your files. Your submission will open in your email client addressed to Jade.</p>
+
+            <form id="submissionForm" novalidate>
+                <div class="form-group">
+                    <label for="studentName">Your Name</label>
+                    <input type="text" id="studentName" name="studentName" placeholder="First and last name" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="studentEmail">Your Email</label>
+                    <input type="email" id="studentEmail" name="studentEmail" placeholder="you@example.com" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="assignmentSelect">Assignment</label>
+                    <select id="assignmentSelect" name="assignmentSelect" required>
+                        <option value="" disabled selected>Choose an assignment…</option>
+                        <option value="intro">Introduce Yourself</option>
+                        <option value="reading1">Reading Response: Story Structure</option>
+                        <option value="shots">Shot Breakdown</option>
+                        <option value="treatment">Short Film Treatment</option>
+                        <option value="scouting">Location Scouting Report</option>
+                        <option value="roughcut">Rough Cut Screening</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="submissionNotes">Notes (optional)</label>
+                    <textarea id="submissionNotes" name="submissionNotes" placeholder="Anything Jade should know about your submission…"></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label>Attachments</label>
+                    <div class="file-drop" id="fileDrop">
+                        <input type="file" id="fileInput" multiple>
+                        <div class="file-drop-text">
+                            <strong>Click to upload</strong> or drag and drop<br>
+                            PDF, DOCX, MP4, MOV, JPG, PNG, etc.
+                        </div>
+                    </div>
+                    <ul class="file-list" id="fileList"></ul>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-check">
+                        <input type="checkbox" id="sendToSelf">
+                        Also send a copy to myself
+                    </label>
+                </div>
+
+                <button type="submit" class="btn-primary">Send Submission</button>
+
+                <div class="form-status" id="formStatus"></div>
+            </form>
+        </div>
+    </main>
+
+    <script>
+        const JADE_EMAIL = "jadebutner@gmail.com";
+        const STORAGE_KEY = "jade_class_submissions";
+
+        const fileInput = document.getElementById("fileInput");
+        const fileDrop = document.getElementById("fileDrop");
+        const fileList = document.getElementById("fileList");
+        const form = document.getElementById("submissionForm");
+        const statusEl = document.getElementById("formStatus");
+
+        let attachedFiles = [];
+
+        function renderFileList() {
+            fileList.innerHTML = attachedFiles.map((file, i) =>
+                `<li>
+                    <span>${file.name} (${(file.size / 1024).toFixed(1)} KB)</span>
+                    <button type="button" class="file-remove" data-index="${i}" aria-label="Remove file">×</button>
+                </li>`
+            ).join("");
+
+            fileList.querySelectorAll(".file-remove").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    attachedFiles.splice(Number(btn.dataset.index), 1);
+                    renderFileList();
+                });
+            });
+        }
+
+        function addFiles(fileListObj) {
+            Array.from(fileListObj).forEach(f => {
+                if (!attachedFiles.some(existing => existing.name === f.name && existing.size === f.size)) {
+                    attachedFiles.push(f);
+                }
+            });
+            renderFileList();
+        }
+
+        fileInput.addEventListener("change", () => {
+            addFiles(fileInput.files);
+            fileInput.value = "";
+        });
+
+        ["dragenter", "dragover"].forEach(evt => {
+            fileDrop.addEventListener(evt, e => {
+                e.preventDefault();
+                fileDrop.classList.add("is-dragover");
+            });
+        });
+
+        ["dragleave", "drop"].forEach(evt => {
+            fileDrop.addEventListener(evt, e => {
+                e.preventDefault();
+                fileDrop.classList.remove("is-dragover");
+            });
+        });
+
+        fileDrop.addEventListener("drop", e => {
+            if (e.dataTransfer && e.dataTransfer.files.length) {
+                addFiles(e.dataTransfer.files);
+            }
+        });
+
+        function showStatus(message, type) {
+            statusEl.textContent = message;
+            statusEl.className = "form-status is-visible " + (type === "error" ? "is-error" : "is-success");
+        }
+
+        function buildMailto(recipients, subject, bodyLines) {
+            const body = encodeURIComponent(bodyLines.join("\n"));
+            return `mailto:${recipients}?subject=${encodeURIComponent(subject)}&body=${body}`;
+        }
+
+        form.addEventListener("submit", e => {
+            e.preventDefault();
+
+            const name = document.getElementById("studentName").value.trim();
+            const email = document.getElementById("studentEmail").value.trim();
+            const assignmentId = document.getElementById("assignmentSelect").value;
+            const assignmentTitle = document.getElementById("assignmentSelect").selectedOptions[0].textContent;
+            const notes = document.getElementById("submissionNotes").value.trim();
+            const sendToSelf = document.getElementById("sendToSelf").checked;
+
+            if (!name || !email || !assignmentId) {
+                showStatus("Please fill in your name, email, and choose an assignment.", "error");
+                return;
+            }
+
+            const subject = `Submission: ${assignmentTitle} — ${name}`;
+            const bodyLines = [
+                `Student: ${name}`,
+                `Email: ${email}`,
+                `Assignment: ${assignmentTitle}`,
+                "",
+                "Notes:",
+                notes || "(none)",
+                ""
+            ];
+
+            if (attachedFiles.length > 0) {
+                bodyLines.push("Attached files (please attach these manually to the email):");
+                attachedFiles.forEach(f => bodyLines.push(`  • ${f.name}`));
+            }
+
+            /* Recipients: Jade + (optionally) the student */
+            const recipients = sendToSelf
+                ? `${JADE_EMAIL},${email}`
+                : JADE_EMAIL;
+
+            const mailtoLink = buildMailto(recipients, subject, bodyLines);
+
+            /* Mark this assignment as submitted for the Assignments tab */
+            try {
+                const submitted = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+                submitted[assignmentId] = { submittedAt: new Date().toISOString(), name, email };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(submitted));
+            } catch (err) { /* localStorage may be unavailable; ignore */ }
+
+            window.location.href = mailtoLink;
+
+            showStatus(
+                sendToSelf
+                    ? "Your email client should open addressed to Jade and yourself. Please attach the listed files before sending."
+                    : "Your email client should open addressed to Jade. Please attach the listed files before sending.",
+                "success"
+            );
+        });
+    </script>
+</body>
+</html>
