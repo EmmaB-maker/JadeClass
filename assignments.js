@@ -1,7 +1,6 @@
 /* ============================================================
-   Shared data for Jade's Class.
+   Shared data + local completion tracking for Jade's Class.
    Loaded by index.html, readings.html, and calendar.html.
-   Edit here and every page updates.
    ============================================================ */
 
 const ASSIGNMENTS = [
@@ -10,7 +9,7 @@ const ASSIGNMENTS = [
         title: "Introduce Yourself",
         desc: "Write a short paragraph about your background and what you hope to learn this term.",
         due: "2026-12-12",
-        file: null, // e.g. "files/intro.pdf"
+        file: null,
         readings: [
             {
                 title: "The Language of Film",
@@ -94,3 +93,52 @@ const ASSIGNMENTS = [
         readings: []
     }
 ];
+
+/* ============================================================
+   Completion tracking (localStorage — survives reloads)
+   - Assignment done:  key = "a:<assignment id>"
+   - Reading done:     key = "r:<assignment id>::<reading title>"
+   ============================================================ */
+
+const DONE_KEY = "jade_class_done";
+
+function loadDone() {
+    try {
+        return JSON.parse(localStorage.getItem(DONE_KEY)) || {};
+    } catch (e) {
+        return {};
+    }
+}
+
+function saveDone(map) {
+    try {
+        localStorage.setItem(DONE_KEY, JSON.stringify(map));
+    } catch (e) { /* ignore */ }
+}
+
+function isAssignmentDone(id) {
+    return !!loadDone()["a:" + id];
+}
+
+function setAssignmentDone(id, on) {
+    const map = loadDone();
+    if (on) map["a:" + id] = true;
+    else delete map["a:" + id];
+    saveDone(map);
+}
+
+function readingKey(assignmentId, readingTitle) {
+    return "r:" + assignmentId + "::" + readingTitle;
+}
+
+function isReadingDone(assignmentId, readingTitle) {
+    return !!loadDone()[readingKey(assignmentId, readingTitle)];
+}
+
+function setReadingDone(assignmentId, readingTitle, on) {
+    const map = loadDone();
+    const key = readingKey(assignmentId, readingTitle);
+    if (on) map[key] = true;
+    else delete map[key];
+    saveDone(map);
+}

@@ -20,7 +20,6 @@
             <a href="index.html">Assignments</a>
             <a href="readings.html" class="active">Readings</a>
             <a href="calendar.html">Calendar</a>
-            <a href="submissions.html">Submissions</a>
         </nav>
     </header>
 
@@ -42,20 +41,6 @@
     <script src="assignments.js"></script>
 
     <script>
-        const SUBMISSIONS_KEY = "jade_class_submissions";
-
-        function loadSubmissions() {
-            try {
-                return JSON.parse(localStorage.getItem(SUBMISSIONS_KEY)) || {};
-            } catch (e) {
-                return {};
-            }
-        }
-
-        function isReadingDone(r, submissions) {
-            return !!(r.assignmentId && submissions[r.assignmentId]);
-        }
-
         function formatDate(iso) {
             const [y, m, d] = iso.split("-").map(Number);
             const date = new Date(y, m - 1, d);
@@ -76,51 +61,46 @@
             return "due-green";
         }
 
-        function isPastOrDone(r, submissions) {
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-            const [y, m, d] = r.due.split("-").map(Number);
-            const due = new Date(y, m - 1, d);
-            due.setHours(0, 0, 0, 0);
-
-            const overdue = due < today;
-            const finished = isReadingDone(r, submissions);
-            return overdue || finished;
-        }
-
-        function assignmentForReading(r) {
-            if (!r.assignmentId) return null;
-            return ASSIGNMENTS.find(a => a.id === r.assignmentId) || null;
-        }
-
-        function assignmentChipHtml(r) {
-            if (!r.assignmentId) return "";
-            return `<a class="reading-assignment-link" href="index.html#${r.assignmentId}">For: ${r.assignmentTitle}</a>`;
-        }
-
-        /* Flatten assignments' readings into one list, tagging each with its parent */
         function getAllReadings() {
             const out = [];
             ASSIGNMENTS.forEach(a => {
                 (a.readings || []).forEach(r => {
-                    out.push({ ...r, assignmentId: a.id, assignmentTitle: a.title });
+                    out.push({ assignmentId: a.id, assignmentTitle: a.title, reading: r });
                 });
             });
             return out;
         }
 
-        function readingHtml(r, submissions) {
-            const isDone = isReadingDone(r, submissions);
+        function isOverdueOrDone(item) {
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const [y, m, d] = item.reading.due.split("-").map(Number);
+            const due = new Date(y, m - 1, d);
+            due.setHours(0, 0, 0, 0);
+
+            return due < today || isReadingDone(item.assignmentId, item.reading.title);
+        }
+
+        function readingHtml(item) {
+            const r = item.reading;
+            const done = isReadingDone(item.assignmentId, r.title);
             return `
-                <div class="reading-item ${isDone ? "is-done" : ""}">
+                <div class="reading-item ${done ? "is-done" : ""}">
+                    <label class="done-check" title="Mark as done">
+                        <input type="checkbox"
+                               data-assignment="${item.assignmentId}"
+                               data-title="${r.title}"
+                               ${done ? "checked" : ""}>
+                        <span class="done-check-box"></span>
+                    </label>
                     <div class="reading-info">
                         <h3>${r.title}</h3>
                         <p>${r.desc}</p>
-                        ${assignmentChipHtml(r)}
+                        <a class="reading-assignment-link" href="index.html#${item.assignmentId}">For: ${item.assignmentTitle}</a>
                     </div>
                     <span class="reading-due ${dueClass(r.due)}">${formatDate(r.due)}</span>
-                    <button type="button" class="reading-download" data-id="${r.id}">⬇ Download</button>
-                    ${isDone ? `<span class="reading-tag done">Done</span>` : ""}
+                    <button type="button" class="reading-download" data-title="${r.title}">⬇ Download</button>
+                    ${done ? `<span class="reading-tag done">Done</span>` : ""}
                 </div>
             `;
         }
@@ -129,40 +109,41 @@
             const activeList = document.getElementById("activeReadings");
             const pastList = document.getElementById("pastReadings");
             const divider = document.getElementById("readingsDivider");
-            const submissions = loadSubmissions();
 
-            const sorted = getAllReadings().sort((a, b) => a.due.localeCompare(b.due));
+            const sorted = getAllReadings().sort((x, y) =>
+                x.reading.due.localeCompare(y.reading.due)
+            );
 
             const active = [];
             const past = [];
 
-            sorted.forEach(r => {
-                if (isPastOrDone(r, submissions)) {
-                    past.push(r);
-                } else {
-                    active.push(r);
-                }
+            sorted.forEach(item => {
+                if (isOverdueOrDone(item)) past.push(item);
+                else active.push(item);
             });
 
             activeList.innerHTML = active.length
-                ? active.map(r => readingHtml(r, submissions)).join("")
+                ? active.map(readingHtml).join("")
                 : `<div class="assignment-empty">No upcoming readings.</div>`;
 
             pastList.innerHTML = past.length
-                ? past.map(r => readingHtml(r, submissions)).join("")
+                ? past.map(readingHtml).join("")
                 : `<div class="assignment-empty">Nothing overdue or completed yet.</div>`;
 
             divider.style.display = (active.length || past.length) ? "flex" : "none";
 
+            document.querySelectorAll(".done-check input").forEach(cb => {
+                cb.addEventListener("change", () => {
+                    setReadingDone(cb.dataset.assignment, cb.dataset.title, cb.checked);
+                    renderReadings();
+                });
+            });
+
             document.querySelectorAll(".reading-download").forEach(btn => {
                 btn.addEventListener("click", () => {
-                    const all = getAllReadings();
-                    const match = all.find(x => x.title === btn.dataset.title);
-                    if (match && match.file) {
-                        window.open(match.file, "_blank");
-                    } else {
-                        alert("Download coming soon!");
-                    }
+                    const match = getAllReadings().find(it => it.reading.title === btn.dataset.title);
+                    if (match && match.reading.file) window.open(match.reading.file, "_blank");
+                    else alert("Download coming soon!");
                 });
             });
         }

@@ -20,7 +20,6 @@
             <a href="index.html" class="active">Assignments</a>
             <a href="readings.html">Readings</a>
             <a href="calendar.html">Calendar</a>
-            <a href="submissions.html">Submissions</a>
         </nav>
     </header>
 
@@ -39,7 +38,6 @@
         <div class="assignment-list" id="pastList"></div>
     </main>
 
-    <!-- Assignment details modal -->
     <div class="assignment-modal" id="assignmentModal">
         <div class="assignment-modal-content">
             <div class="assignment-modal-header">
@@ -56,16 +54,6 @@
     <script src="assignments.js"></script>
 
     <script>
-        const STORAGE_KEY = "jade_class_submissions";
-
-        function loadSubmissions() {
-            try {
-                return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
-            } catch (e) {
-                return {};
-            }
-        }
-
         function formatDate(iso) {
             const [y, m, d] = iso.split("-").map(Number);
             const date = new Date(y, m - 1, d);
@@ -86,32 +74,27 @@
             return "due-green";
         }
 
-        function isPastOrSubmitted(a, submitted) {
+        function isOverdueOrDone(a) {
             const today = new Date();
             today.setHours(0, 0, 0, 0);
             const [y, m, d] = a.due.split("-").map(Number);
             const due = new Date(y, m - 1, d);
             due.setHours(0, 0, 0, 0);
 
-            const overdue = due < today;
-            const done = !!submitted[a.id];
-            return overdue || done;
-        }
-
-        function readingsForAssignment(a) {
-            return a.readings || [];
+            return due < today || isAssignmentDone(a.id);
         }
 
         function readingsHtml(a) {
-            const linked = readingsForAssignment(a);
+            const linked = a.readings || [];
             if (!linked.length) return "";
 
-            const items = linked.map(r =>
-                `<span class="assignment-reading">
+            const items = linked.map(r => {
+                const rDone = isReadingDone(a.id, r.title);
+                return `<span class="assignment-reading ${rDone ? "is-done" : ""}">
                     <span class="assignment-reading-title">${r.title}</span>
                     <span class="assignment-reading-due">Due ${formatDate(r.due)}</span>
-                </span>`
-            ).join("");
+                </span>`;
+            }).join("");
 
             return `<div class="assignment-readings">
                 <span class="assignment-readings-label">Readings:</span>
@@ -119,22 +102,26 @@
             </div>`;
         }
 
-        function cardHtml(a, submitted) {
-            const isSubmitted = !!submitted[a.id];
+        function cardHtml(a) {
+            const done = isAssignmentDone(a.id);
             return `
-                <div class="assignment-card ${isSubmitted ? "is-submitted" : ""}">
+                <div class="assignment-card ${done ? "is-submitted" : ""}">
+                    <label class="done-check" title="Mark as done">
+                        <input type="checkbox" data-id="${a.id}" ${done ? "checked" : ""}>
+                        <span class="done-check-box"></span>
+                    </label>
                     <div class="assignment-date ${dueClass(a.due)}">${formatDate(a.due)}</div>
                     <div class="assignment-body">
                         <h3>${a.title}</h3>
                         <p>${a.desc}</p>
-                        ${readingsHtml(a.id)}
+                        ${readingsHtml(a)}
                         <div class="assignment-actions">
                             <button type="button" class="assignment-details-btn" data-id="${a.id}">Details</button>
                             <button type="button" class="assignment-download-btn" data-id="${a.id}">⬇ Download</button>
                         </div>
                     </div>
-                    ${isSubmitted
-                        ? `<span class="assignment-tag submitted">Submitted</span>`
+                    ${done
+                        ? `<span class="assignment-tag submitted">Done</span>`
                         : `<span class="assignment-tag">Due</span>`}
                 </div>
             `;
@@ -144,7 +131,6 @@
             const activeList = document.getElementById("activeList");
             const pastList = document.getElementById("pastList");
             const divider = document.getElementById("assignmentDivider");
-            const submitted = loadSubmissions();
 
             const sorted = [...ASSIGNMENTS].sort((a, b) => a.due.localeCompare(b.due));
 
@@ -152,19 +138,16 @@
             const past = [];
 
             sorted.forEach(a => {
-                if (isPastOrSubmitted(a, submitted)) {
-                    past.push(a);
-                } else {
-                    active.push(a);
-                }
+                if (isOverdueOrDone(a)) past.push(a);
+                else active.push(a);
             });
 
             activeList.innerHTML = active.length
-                ? active.map(a => cardHtml(a, submitted)).join("")
+                ? active.map(cardHtml).join("")
                 : `<div class="assignment-empty">No upcoming assignments.</div>`;
 
             pastList.innerHTML = past.length
-                ? past.map(a => cardHtml(a, submitted)).join("")
+                ? past.map(cardHtml).join("")
                 : `<div class="assignment-empty">Nothing overdue or completed yet.</div>`;
 
             divider.style.display = (active.length || past.length) ? "flex" : "none";
@@ -173,41 +156,46 @@
         }
 
         function wireCardButtons() {
+            document.querySelectorAll(".done-check input").forEach(cb => {
+                cb.addEventListener("change", () => {
+                    setAssignmentDone(cb.dataset.id, cb.checked);
+                    renderAssignments();
+                });
+            });
+
             document.querySelectorAll(".assignment-details-btn").forEach(btn => {
                 btn.addEventListener("click", () => openAssignmentModal(btn.dataset.id));
             });
+
             document.querySelectorAll(".assignment-download-btn").forEach(btn => {
                 btn.addEventListener("click", () => {
                     const a = ASSIGNMENTS.find(x => x.id === btn.dataset.id);
-                    if (a && a.file) {
-                        window.open(a.file, "_blank");
-                    } else {
-                        alert(`Download coming soon${a ? " for “" + a.title + "”" : ""}!`);
-                    }
+                    if (a && a.file) window.open(a.file, "_blank");
+                    else alert(`Download coming soon${a ? " for “" + a.title + "”" : ""}!`);
                 });
             });
         }
-
-        /* ---------- Modal ---------- */
 
         function openAssignmentModal(id) {
             const a = ASSIGNMENTS.find(x => x.id === id);
             if (!a) return;
 
-            const submitted = loadSubmissions();
-            const isSubmitted = !!submitted[a.id];
-            const linked = readingsForAssignment(a.id);
+            const done = isAssignmentDone(a.id);
+            const linked = a.readings || [];
 
             const readingsBlock = linked.length
                 ? `<div class="modal-section">
                      <h4>Readings</h4>
                      <ul class="modal-reading-list">
-                       ${linked.map(r => `
-                         <li>
-                           <span class="modal-reading-title">${r.title}</span>
-                           <span class="modal-reading-desc">${r.desc}</span>
-                           <span class="reading-due ${dueClass(r.due)}">${formatDate(r.due)}</span>
-                         </li>`).join("")}
+                       ${linked.map(r => {
+                           const rDone = isReadingDone(a.id, r.title);
+                           return `
+                             <li class="${rDone ? "is-done" : ""}">
+                               <span class="modal-reading-title">${r.title}</span>
+                               <span class="modal-reading-desc">${r.desc}</span>
+                               <span class="reading-due ${dueClass(r.due)}">${formatDate(r.due)}</span>
+                             </li>`;
+                       }).join("")}
                      </ul>
                    </div>`
                 : "";
@@ -216,9 +204,9 @@
             document.getElementById("modalBody").innerHTML = `
                 <div class="modal-meta">
                     <span class="modal-date ${dueClass(a.due)}">Due ${formatDate(a.due)}</span>
-                    ${isSubmitted
-                        ? `<span class="modal-status submitted">Submitted</span>`
-                        : `<span class="modal-status">Not yet submitted</span>`}
+                    ${done
+                        ? `<span class="modal-status submitted">Done</span>`
+                        : `<span class="modal-status">Not yet done</span>`}
                 </div>
                 <div class="modal-section">
                     <h4>Description</h4>
@@ -226,7 +214,6 @@
                 </div>
                 ${readingsBlock}
                 <div class="modal-actions">
-                    <a href="submissions.html" class="btn-primary">Go to Submissions</a>
                     <button type="button" class="btn-secondary" onclick="${
                         a.file
                             ? `window.open('${a.file}', '_blank')`
@@ -253,19 +240,15 @@
             if (e.key === "Escape") closeAssignmentModal();
         });
 
-        renderAssignments();
-        window.addEventListener("focus", renderAssignments);
-
-        /* Open the details modal if the URL has a #assignmentId hash */
         function openFromHash() {
             const id = window.location.hash.replace("#", "");
-            if (!id) return;
-            if (ASSIGNMENTS.some(a => a.id === id)) {
-                openAssignmentModal(id);
-            }
+            if (id && ASSIGNMENTS.some(a => a.id === id)) openAssignmentModal(id);
         }
         openFromHash();
         window.addEventListener("hashchange", openFromHash);
+
+        renderAssignments();
+        window.addEventListener("focus", renderAssignments);
     </script>
 </body>
 </html>

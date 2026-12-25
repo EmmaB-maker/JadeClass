@@ -20,7 +20,6 @@
             <a href="index.html">Assignments</a>
             <a href="readings.html">Readings</a>
             <a href="calendar.html" class="active">Calendar</a>
-            <a href="submissions.html">Submissions</a>
         </nav>
     </header>
 
@@ -57,35 +56,41 @@
             "2026-03-12": [{ time: "10:00 AM", title: "Midterm Critique" }]
         };
 
-        /* Build events map from shared ASSIGNMENTS + READINGS + extra events */
-        const events = {};
+        let events = {};
 
-        ASSIGNMENTS.forEach(a => {
-            if (!events[a.due]) events[a.due] = [];
-            events[a.due].push({
-                time: "11:59 PM",
-                title: `Due: ${a.title}`,
-                shortTitle: a.title,
-                source: "assignment",
-                href: "index.html"
-            });
+        function buildEvents() {
+            events = {};
 
-            (a.readings || []).forEach(r => {
-                if (!events[r.due]) events[r.due] = [];
-                events[r.due].push({
+            ASSIGNMENTS.forEach(a => {
+                if (!events[a.due]) events[a.due] = [];
+                events[a.due].push({
                     time: "11:59 PM",
-                    title: `Reading: ${r.title}`,
-                    shortTitle: r.title,
-                    source: "reading",
-                    href: "readings.html"
+                    title: `Due: ${a.title}`,
+                    shortTitle: a.title,
+                    source: "assignment",
+                    href: "index.html",
+                    assignmentId: a.id
+                });
+
+                (a.readings || []).forEach(r => {
+                    if (!events[r.due]) events[r.due] = [];
+                    events[r.due].push({
+                        time: "11:59 PM",
+                        title: `Reading: ${r.title}`,
+                        shortTitle: r.title,
+                        source: "reading",
+                        href: "readings.html",
+                        assignmentId: a.id,
+                        readingTitle: r.title
+                    });
                 });
             });
-        });
 
-        Object.keys(EXTRA_EVENTS).forEach(k => {
-            if (!events[k]) events[k] = [];
-            EXTRA_EVENTS[k].forEach(ev => events[k].push({ ...ev, source: "event" }));
-        });
+            Object.keys(EXTRA_EVENTS).forEach(k => {
+                if (!events[k]) events[k] = [];
+                EXTRA_EVENTS[k].forEach(ev => events[k].push({ ...ev, source: "event" }));
+            });
+        }
 
         const monthNames = ["January","February","March","April","May","June","July","August","September","October","November","December"];
         const weekdayNames = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
@@ -138,10 +143,12 @@
 
                 const bubblesHtml = dayEvents.map(ev => {
                     if (ev.source === "assignment") {
-                        return `<a class="calendar-bubble" href="${ev.href}" title="Go to Assignments">${escapeHtml(ev.shortTitle)}</a>`;
+                        const done = isAssignmentDone(ev.assignmentId);
+                        return `<a class="calendar-bubble ${done ? "is-done" : ""}" href="${ev.href}" title="Go to Assignments">${escapeHtml(ev.shortTitle)}</a>`;
                     }
                     if (ev.source === "reading") {
-                        return `<a class="calendar-bubble is-reading" href="${ev.href}" title="Go to Readings">${escapeHtml(ev.shortTitle)}</a>`;
+                        const done = isReadingDone(ev.assignmentId, ev.readingTitle);
+                        return `<a class="calendar-bubble is-reading ${done ? "is-done" : ""}" href="${ev.href}" title="Go to Readings">${escapeHtml(ev.shortTitle)}</a>`;
                     }
                     return `<span class="calendar-bubble is-event">${escapeHtml(ev.title)}</span>`;
                 }).join("");
@@ -221,7 +228,15 @@
 
         document.getElementById("todayBtn").addEventListener("click", goToToday);
 
+        window.addEventListener("focus", () => {
+            buildEvents();
+            renderCalendar();
+            const selected = document.querySelector(".calendar-day.is-selected");
+            if (selected) showEvents(selected.dataset.date);
+        });
+
         (function init() {
+            buildEvents();
             const today = new Date();
             viewYear = today.getFullYear();
             viewMonth = today.getMonth();
